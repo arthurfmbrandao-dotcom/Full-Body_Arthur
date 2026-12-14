@@ -1,0 +1,1898 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link id="pwa-manifest-link" rel="manifest" href="about:blank" />
+  <title>Full Body Tracker — Gaviões</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Custom scrollbar for clean look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    .timer-alert {
+      animation: pulseRing 0.8s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-amber-500 selection:text-slate-950">
+
+  <!-- Toast / Message Box (no alert/confirm) -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Confirmar ação</h3>
+      <p id="confirm-message" class="text-sm text-slate-300 mb-5">Deseja continuar?</p>
+      <div class="flex gap-3 justify-end">
+        <button id="confirm-cancel" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">Cancelar</button>
+        <button id="confirm-ok" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import JSON Mode Modal -->
+  <div id="import-mode-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div>
+        <h3 id="import-modal-title" class="text-lg font-extrabold text-white">Restaurar Backup JSON</h3>
+        <p id="import-modal-summary" class="text-xs text-slate-400 mt-1">Arquivo validado. Escolha como deseja aplicar os dados:</p>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <button id="btn-import-merge" type="button" class="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/90 border border-emerald-600/60 text-left transition">
+          <div class="font-extrabold text-emerald-400 text-sm">🔀 Mesclar com dados atuais (Recomendado)</div>
+          <p class="text-slate-300 mt-0.5 leading-relaxed">Mantém o que já está salvo no navegador e adiciona sessões, pesos e doses novas do arquivo sem duplicar IDs iguais.</p>
+        </button>
+
+        <button id="btn-import-replace" type="button" class="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/90 border border-amber-500/60 text-left transition">
+          <div class="font-extrabold text-amber-400 text-sm">♻️ Substituir tudo pelo backup</div>
+          <p class="text-slate-300 mt-0.5 leading-relaxed">Substitui o histórico, pesos, doses e rascunhos atuais pelos dados exatos do arquivo JSON importado.</p>
+        </button>
+      </div>
+
+      <div class="flex justify-end pt-1">
+        <button id="btn-import-cancel" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header + Rest Timer -->
+  <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-lg">
+    <div class="max-w-4xl mx-auto px-4 py-3">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-sm">FB</span>
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Full Body Tracker <span class="text-amber-400">— Gaviões</span></h1>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">97 kg → Meta ~88 kg • Full Body 3x + Cardio 2x • Ozivy 1 mg/sem</p>
+        </div>
+        <button id="btn-toggle-theme" title="Alternar tema claro/escuro" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+          ☀️ / 🌙
+        </button>
+      </div>
+
+      <!-- Integrated Rest Timer -->
+      <div id="timer-bar" class="bg-slate-950 border border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors">
+        <div class="flex items-center gap-2.5">
+          <div class="px-3 py-1 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xl sm:text-2xl font-extrabold text-amber-400 tracking-wider min-w-[88px] text-center" id="timer-display">00:00</div>
+          <div class="text-xs text-slate-400 leading-tight">
+            <span class="font-semibold text-slate-200 block">Descanso</span>
+            <span id="timer-status">Pronto</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button onclick="startTimer(60)" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-xs font-bold transition">60s</button>
+          <button onclick="startTimer(90)" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-xs font-bold transition">90s</button>
+          <button onclick="startTimer(120)" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-xs font-bold transition">2m</button>
+          <button onclick="startTimer(150)" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-xs font-bold transition">2m30</button>
+          <button onclick="togglePauseTimer()" id="btn-pause-timer" class="px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold transition">Pausar</button>
+          <button onclick="resetTimer()" class="px-2.5 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-800/60 text-xs font-semibold transition">Zerar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="bg-slate-900/80 border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-3 py-2 grid grid-cols-4 gap-1.5">
+      <button onclick="switchTab('treino')" id="tab-treino" class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-amber-500 text-slate-950 shadow">
+        🏋️ Treino
+      </button>
+      <button onclick="switchTab('historico')" id="tab-historico" class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+        📋 Histórico
+      </button>
+      <button onclick="switchTab('evolucao')" id="tab-evolucao" class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+        📉 Evolução
+      </button>
+      <button onclick="switchTab('guia')" id="tab-guia" class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+        🧭 Guia
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-24">
+
+    <!-- ==================== TAB 1: TREINO DO DIA ==================== -->
+    <section id="view-treino" class="space-y-4">
+      <!-- Session Selector -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Selecione a sessão de hoje</span>
+          <span id="session-progress-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-amber-400">0/7 concluídos</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button onclick="selectSession('A')" id="btn-session-A" class="session-btn p-3 rounded-xl border text-left transition bg-amber-500/15 border-amber-500 text-white">
+            <div class="font-extrabold text-sm">Treino A</div>
+            <div class="text-[11px] text-slate-300">Seg • Pernas / Peito / Costas</div>
+          </button>
+          <button onclick="selectSession('B')" id="btn-session-B" class="session-btn p-3 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800/70 text-left transition text-slate-300">
+            <div class="font-extrabold text-sm">Treino B</div>
+            <div class="text-[11px] text-slate-400">Qua • Posterior / Remada / Sup.</div>
+          </button>
+          <button onclick="selectSession('C')" id="btn-session-C" class="session-btn p-3 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800/70 text-left transition text-slate-300">
+            <div class="font-extrabold text-sm">Treino C</div>
+            <div class="text-[11px] text-slate-400">Sex • Agach. / Puxada / Ombro</div>
+          </button>
+          <button onclick="selectSession('CARDIO')" id="btn-session-CARDIO" class="session-btn p-3 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800/70 text-left transition text-slate-300">
+            <div class="font-extrabold text-sm">Cardio 30m</div>
+            <div class="text-[11px] text-slate-400">Ter / Qui • Esteira ou Escada</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamic Workout / Cardio Container -->
+      <div id="workout-container" class="space-y-3.5"></div>
+
+      <!-- Save Session Footer Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-md">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Data da sessão</label>
+            <input type="date" id="session-date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Duração total (min)</label>
+            <input type="number" id="session-duration" value="55" min="10" max="180" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Observações gerais (energia, Ozivy, fila na academia, conforto articular)</label>
+          <input type="text" id="session-notes" placeholder="Ex.: Academia tranquila, subi 5 kg no Leg Press, sem desconforto..." class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <button onclick="saveCurrentSession()" class="flex-1 py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition">
+            ✅ Salvar Sessão no Histórico
+          </button>
+          <button onclick="clearDraftInputs()" class="py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition">
+            Limpar Campos de Hoje
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: REGISTRO & HISTÓRICO ==================== -->
+    <section id="view-historico" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Histórico de Sessões</h2>
+          <p class="text-xs text-slate-400">Acompanhe suas cargas, repetições, substituições e backups JSON.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" onchange="handleImportJSONFile(event)" />
+          <button onclick="triggerImportJSON()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition">
+            ⬆️ Importar JSON
+          </button>
+          <button onclick="exportHistoryCSV()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+            ⬇️ Exportar CSV
+          </button>
+          <button onclick="exportHistoryJSON()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition">
+            ⬇️ Backup JSON
+          </button>
+          <button onclick="confirmClearHistory()" class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800 text-xs font-bold transition">
+            🗑️ Limpar Tudo
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary Counters -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+          <div id="stat-total-sessions" class="text-xl sm:text-2xl font-extrabold text-amber-400">0</div>
+          <div class="text-[11px] text-slate-400 font-medium">Sessões Salvas</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+          <div id="stat-strength-sessions" class="text-xl sm:text-2xl font-extrabold text-emerald-400">0</div>
+          <div class="text-[11px] text-slate-400 font-medium">Treinos Full Body</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
+          <div id="stat-cardio-sessions" class="text-xl sm:text-2xl font-extrabold text-sky-400">0</div>
+          <div class="text-[11px] text-slate-400 font-medium">Sessões Cardio</div>
+        </div>
+      </div>
+
+      <!-- History List -->
+      <div id="history-list" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB 3: EVOLUÇÃO & MARCOS ==================== -->
+    <section id="view-evolucao" class="hidden space-y-4">
+      <!-- Weight Progress Summary -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Jornada de Peso: 97,0 kg → 88,0 kg</h2>
+            <p class="text-xs text-slate-400">Meta de -9,0 kg em 180 dias preservando massa magra</p>
+          </div>
+          <span id="weight-badge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-extrabold">Atual: 97,0 kg</span>
+        </div>
+
+        <!-- Progress Bar -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span>Início: 97,0 kg</span>
+            <span id="weight-progress-label">0% da meta (0,0 kg perdidos)</span>
+            <span>Meta: 88,0 kg</span>
+          </div>
+          <div class="w-full h-3.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+            <div id="weight-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Log Weight & Ozivy -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Data do registro</label>
+            <input type="date" id="weight-date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Peso em jejum (kg)</label>
+            <input type="number" id="weight-input" step="0.1" min="60" max="160" placeholder="Ex.: 96.4" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Cintura (cm - opcional)</label>
+            <input type="number" id="waist-input" step="0.5" min="50" max="160" placeholder="Ex.: 102" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button onclick="addWeightEntry()" class="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition">
+            ➕ Registrar Peso Semanal
+          </button>
+          <button onclick="logOzivyDose()" class="py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition">
+            💉 Marcar Dose Ozivy 1 mg Hoje
+          </button>
+        </div>
+      </div>
+
+      <!-- Visual SVG Weight Curve -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-white">Curva de Peso Corporal</h3>
+          <span class="text-[11px] text-slate-400">Linha tracejada = Meta 88,0 kg</span>
+        </div>
+        <div id="weight-chart-container" class="w-full overflow-x-auto"></div>
+      </div>
+
+      <!-- Ozivy 1mg Weekly Log -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white">💉 Aplicações Semanais — Ozivy 1 mg</h3>
+          <span id="ozivy-last-badge" class="text-xs text-indigo-300 font-semibold">Nenhum registro ainda</span>
+        </div>
+        <p class="text-xs text-slate-400">Dica prática: se sentir enjoo leve ou queda de apetite nas 24–48h após aplicar, reforce água e fraccione a proteína.</p>
+        <div id="ozivy-list" class="flex flex-wrap gap-2 pt-1"></div>
+      </div>
+
+      <!-- Milestones 30 / 60 / 90 / 180 Days -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">🎯 Marcos de Evolução (30 / 60 / 90 / 180 dias)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="flex justify-between font-bold text-amber-400 mb-1">
+              <span>30 Dias (Curto Prazo)</span>
+              <span>~94,5 – 95,5 kg</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">Adaptação neural e tendínea às máquinas, redução de inchaço, melhora nítida de fôlego no cardio e primeiras subidas de carga.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="flex justify-between font-bold text-emerald-400 mb-1">
+              <span>60 Dias (Tração Estética)</span>
+              <span>~92,0 – 93,5 kg</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">Cintura começando a folgar nas roupas enquanto ombros e dorsal preenchem melhor a camisa; força base estabilizada.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="flex justify-between font-bold text-sky-400 mb-1">
+              <span>90 Dias (Médio Prazo)</span>
+              <span>~90,0 – 91,5 kg</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">Contorno atlético evidente (proporção ombro-cintura). Ponto de revisão para ajustar cardio (+5–10 min) se o peso estabilizar.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="flex justify-between font-bold text-purple-400 mb-1">
+              <span>180 Dias (Meta Consolidada)</span>
+              <span>~88,0 kg (87,5–89)</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">Físico atlético consolidado aos 42 anos, articulações íntegras e hábito 100% integrado à rotina semanal.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Weight History Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-sm font-bold text-white mb-2.5">Registros de Peso</h3>
+        <div id="weight-history-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GUIA RÁPIDO ==================== -->
+    <section id="view-guia" class="hidden space-y-4">
+      <!-- Daily Checklist -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Checklist Diário Inegociável</h2>
+            <p class="text-xs text-slate-400">Protege sua massa muscular enquanto o Ozivy 1 mg facilita o déficit calórico.</p>
+          </div>
+          <button onclick="resetDailyChecklist()" class="text-xs text-amber-400 hover:underline font-semibold">Resetar dia</button>
+        </div>
+        <div id="daily-checklist" class="space-y-2"></div>
+      </div>
+
+      <!-- Technical Rules -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-extrabold text-amber-400 uppercase tracking-wider">Regras Práticas do Treino</h3>
+        
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+          <h4 class="font-bold text-sm text-white">1. Aquecimento Rápido (5 a 6 min)</h4>
+          <p class="text-xs text-slate-300 leading-relaxed">• 1x12 rotação leve de ombros + 1x10 agachamento livre controlado.<br>• No <strong>1º exercício do dia</strong>: faça 1x8 com ~50% da carga + 1x4 com ~75% (descanso de 60s). Nos demais exercícios, apenas 2–3 movimentos leves para ajustar banco/altura.</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+          <h4 class="font-bold text-sm text-white">2. Trava de Segurança Técnica (Sem "Achismo")</h4>
+          <p class="text-xs text-slate-300 leading-relaxed">• Desça o peso em <strong>2 a 3 segundos</strong> controlados sem bater as placas no final.<br>• Pare a série assim que a velocidade cair muito ou quando o corpo pedir "roubo" (balançar tronco, tirar quadril do banco). Nunca vá até travar o aparelho.</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+          <h4 class="font-bold text-sm text-white">3. Regra de Progressão Dupla (Quando Subir Carga)</h4>
+          <p class="text-xs text-slate-300 leading-relaxed">• Mantenha a mesma carga até atingir o <strong>topo da faixa de repetições</strong> (ex.: 10 reps ou 12 reps) em todas as séries planejadas com técnica limpa.<br>• Na sessão seguinte, suba 1 placa (ou 2–4 kg nos halteres) e volte para a base da faixa (ex.: 8 reps).</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+          <h4 class="font-bold text-sm text-white">4. Regra Anti-Fila na Gaviões (60 min)</h4>
+          <p class="text-xs text-slate-300 leading-relaxed">• Se a máquina principal estiver ocupada por mais de 2 minutos, use a <strong>Alternativa 1 ou 2</strong> do card na hora.<br>• O treino segue uma ordem por setor físico (Pernas → Tronco → Halteres/Banco) para evitar cruzar a academia várias vezes.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ==================== DATA DEFINITIONS ====================
+    const WORKOUTS = {
+      A: {
+        title: 'Treino A — Segunda-feira',
+        subtitle: 'Ordem otimizada: Pernas (Máquinas) → Tronco (Máquinas) → Halteres / Cabo',
+        exercises: [
+          {
+            id: 'A1',
+            order: 1,
+            sector: 'Pernas (Máquinas)',
+            name: 'Leg Press 45° ou Horizontal',
+            area: 'Quadríceps e glúteos',
+            setsReps: '3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '60–90 kg (45°) / 40–60 kg (horiz.)',
+            justification: 'Base de força pelo histórico de natação e 97 kg, mas joelho e lombar exigem adaptação gradual na amplitude e controle excêntrico.',
+            alt1: 'Hack Machine ou Agachamento no Smith',
+            alt1Weight: '40–70 kg totais',
+            alt2: 'Agachamento guiado articulado ou Cadeira Extensora',
+            alt2Weight: '30–50 kg / 25–40 kg'
+          },
+          {
+            id: 'A2',
+            order: 2,
+            sector: 'Pernas (Máquinas)',
+            name: 'Mesa ou Cadeira Flexora',
+            area: 'Posteriores de coxa',
+            setsReps: '2 x 10–12',
+            restSec: 90,
+            restLabel: '90s',
+            initialWeight: '20–35 kg',
+            justification: 'Posteriores são sensíveis a alongamento sob carga após >10 anos parado; carga moderada protege contra estiramento e foca no retorno em 3s.',
+            alt1: 'Cadeira Flexora ou Mesa Flexora alternada',
+            alt1Weight: '20–35 kg',
+            alt2: 'Flexora unilateral em pé na máquina',
+            alt2Weight: '10–18 kg/perna'
+          },
+          {
+            id: 'A3',
+            order: 3,
+            sector: 'Tronco (Máquinas)',
+            name: 'Supino Reto na Máquina Articulada',
+            area: 'Peitoral (apoio tríceps/ombro)',
+            setsReps: '2–3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '20–35 kg totais',
+            justification: 'Articulação do ombro e inserção do peitoral pedem cautela no retorno; a máquina guia o trajeto sem instabilidade.',
+            alt1: 'Supino Reto no Smith',
+            alt1Weight: '20–40 kg totais',
+            alt2: 'Supino Reto com Halteres no banco',
+            alt2Weight: '12–18 kg/mão'
+          },
+          {
+            id: 'A4',
+            order: 4,
+            sector: 'Tronco (Máquinas)',
+            name: 'Puxada Alta na Polia (neutra/aberta)',
+            area: 'Dorsal / Costas (apoio bíceps)',
+            setsReps: '2–3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '35–50 kg',
+            justification: 'Natural para ex-nadador, mas polias variam a desmultiplicação; carga moderada evita roubar com o tronco.',
+            alt1: 'Puxada Alta na Máquina Articulada',
+            alt1Weight: '35–55 kg',
+            alt2: 'Graviton (~30–45 kg auxílio) ou Remada Articulada',
+            alt2Weight: '35–50 kg'
+          },
+          {
+            id: 'A5',
+            order: 5,
+            sector: 'Halteres / Cabo',
+            name: 'Elevação Lateral com Halteres',
+            area: 'Ombro lateral (largura)',
+            setsReps: '2 x 12–15',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '5–7 kg por mão',
+            justification: 'Braço de alavanca longo no deltoide lateral; peso excessivo faz trapézio ou balanço do corpo assumirem o gesto.',
+            alt1: 'Elevação Lateral na Máquina',
+            alt1Weight: '15–25 kg',
+            alt2: 'Elevação Lateral na Polia Baixa',
+            alt2Weight: '5–10 kg'
+          },
+          {
+            id: 'A6',
+            order: 6,
+            sector: 'Halteres / Cabo',
+            name: 'Tríceps Corda na Polia',
+            area: 'Tríceps',
+            setsReps: '2 x 10–12',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '15–25 kg',
+            justification: 'Tendão do tríceps próximo ao cotovelo irrita se entrar com carga alta no início; foco na abertura da corda com segurança.',
+            alt1: 'Tríceps na Polia com Barra Reta/W',
+            alt1Weight: '20–30 kg',
+            alt2: 'Tríceps Testa ou Francês com Halteres',
+            alt2Weight: '7–11 kg/mão'
+          },
+          {
+            id: 'A7',
+            order: 7,
+            sector: 'Halteres / Cabo',
+            name: 'Abdominal Supra (banco/colchonete)',
+            area: 'Abdômen / Core',
+            setsReps: '2 x 12–15',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: 'Peso corporal ou 10–20 kg (polia)',
+            justification: 'Foco na flexão controlada do tronco pelo abdômen, evitando excesso de força com flexores do quadril.',
+            alt1: 'Abdominal na Máquina',
+            alt1Weight: '15–30 kg',
+            alt2: 'Abdominal Supra na Polia Alta',
+            alt2Weight: '10–20 kg'
+          }
+        ]
+      },
+      B: {
+        title: 'Treino B — Quarta-feira',
+        subtitle: 'Ordem otimizada: Pernas (Máquinas) → Tronco (Máquinas) → Halteres / Banco',
+        exercises: [
+          {
+            id: 'B1',
+            order: 1,
+            sector: 'Pernas (Máquinas)',
+            name: 'Cadeira ou Mesa Flexora',
+            area: 'Posteriores de coxa',
+            setsReps: '3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '25–40 kg',
+            justification: '1º exercício do dia e 2º estímulo de posterior na semana; padrão motor fresco, mas exige respeito à adaptação tendínea.',
+            alt1: 'Mesa ou Cadeira Flexora alternada',
+            alt1Weight: '25–40 kg',
+            alt2: 'Flexora unilateral na máquina',
+            alt2Weight: '12–20 kg/perna'
+          },
+          {
+            id: 'B2',
+            order: 2,
+            sector: 'Pernas (Máquinas)',
+            name: 'Cadeira Extensora',
+            area: 'Quadríceps',
+            setsReps: '2 x 10–12',
+            restSec: 90,
+            restLabel: '90s',
+            initialWeight: '25–40 kg',
+            justification: 'Isola o quadríceps com carga constante no final da extensão; evita sobrecarga patelofemoral.',
+            alt1: 'Leg Press pés mais baixos',
+            alt1Weight: '50–80 kg (45°) / 35–55 kg (horiz.)',
+            alt2: 'Agachamento no Smith amplitude controlada',
+            alt2Weight: '30–55 kg'
+          },
+          {
+            id: 'B3',
+            order: 3,
+            sector: 'Pernas (Máquinas)',
+            name: 'Panturrilha na Máquina ou Leg Press',
+            area: 'Panturrilhas',
+            setsReps: '2–3 x 10–12',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '40–70 kg',
+            justification: 'Tendão de Aquiles exige paciência no retorno; priorize amplitude completa e pausa embaixo.',
+            alt1: 'Panturrilha Sentado / Gêmeos',
+            alt1Weight: '25–45 kg',
+            alt2: 'Panturrilha unilateral em pé no degrau',
+            alt2Weight: 'Peso corporal'
+          },
+          {
+            id: 'B4',
+            order: 4,
+            sector: 'Tronco (Máquinas)',
+            name: 'Remada na Máquina Articulada',
+            area: 'Costas (espessura e dorsal)',
+            setsReps: '2–3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '35–55 kg',
+            justification: 'Trabalha espessura das costas e postura; carga moderada permite recolher bem as escápulas sem forçar a lombar.',
+            alt1: 'Remada Sentada na Polia Baixa com triângulo',
+            alt1Weight: '35–55 kg',
+            alt2: 'Remada unilateral apoiada no banco com Halter',
+            alt2Weight: '14–22 kg/mão'
+          },
+          {
+            id: 'B5',
+            order: 5,
+            sector: 'Tronco (Máquinas)',
+            name: 'Crucifixo Inverso na Máquina (Peck Deck)',
+            area: 'Ombro posterior e postura',
+            setsReps: '2–3 x 12–15',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '15–25 kg',
+            justification: 'Exercício de precisão postural e deltoide posterior; carga moderada garante alinhamento limpo.',
+            alt1: 'Face Pull na Polia Alta com Corda',
+            alt1Weight: '15–25 kg',
+            alt2: 'Crucifixo Inverso sentado com Halteres',
+            alt2Weight: '5–8 kg/mão'
+          },
+          {
+            id: 'B6',
+            order: 6,
+            sector: 'Halteres / Banco',
+            name: 'Supino Inclinado com Halteres (30°–45°)',
+            area: 'Peitoral superior e ombro anterior',
+            setsReps: '2 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '12–18 kg por mão',
+            justification: 'Posicionar halteres na inclinação exige controle do ombro na entrada e saída; começar moderado dá segurança.',
+            alt1: 'Supino Inclinado na Máquina Articulada',
+            alt1Weight: '20–35 kg',
+            alt2: 'Supino Inclinado no Smith',
+            alt2Weight: '20–35 kg'
+          },
+          {
+            id: 'B7',
+            order: 7,
+            sector: 'Halteres / Banco',
+            name: 'Rosca Direta ou Alternada com Halteres',
+            area: 'Bíceps',
+            setsReps: '2 x 10–12',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '8–12 kg por mão',
+            justification: 'Mantém cotovelo estável sem balanço do tronco, ideal mesmo em dias de menor energia com Ozivy 1 mg.',
+            alt1: 'Rosca na Máquina Scott/Articulada',
+            alt1Weight: '15–25 kg',
+            alt2: 'Rosca Direta na Polia Baixa',
+            alt2Weight: '15–25 kg'
+          }
+        ]
+      },
+      C: {
+        title: 'Treino C — Sexta-feira',
+        subtitle: 'Ordem otimizada: Pernas (Máquinas) → Tronco (Máquinas) → Halteres / Banco',
+        exercises: [
+          {
+            id: 'C1',
+            order: 1,
+            sector: 'Pernas (Máquinas)',
+            name: 'Agachamento no Smith ou Hack Machine',
+            area: 'Quadríceps e glúteos',
+            setsReps: '3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '40–70 kg totais',
+            justification: 'Ao fim da semana já há dois treinos de força e dois cardios; carga comedida protege joelhos e coluna.',
+            alt1: 'Leg Press 45° ou Horizontal',
+            alt1Weight: '60–90 kg / 40–60 kg',
+            alt2: 'Agachamento articulado na máquina',
+            alt2Weight: '30–60 kg'
+          },
+          {
+            id: 'C2',
+            order: 2,
+            sector: 'Pernas (Máquinas)',
+            name: 'Cadeira Abdutora',
+            area: 'Glúteo médio / quadril',
+            setsReps: '2 x 12–15',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '30–50 kg',
+            justification: 'Favorece estabilidade lateral do quadril e do joelho; carga moderada permite controle sem forçar a lombar.',
+            alt1: 'Abdução de quadril na máquina em pé',
+            alt1Weight: '15–30 kg/perna',
+            alt2: 'Abdução na polia baixa com tornozeleira',
+            alt2Weight: '5–12 kg'
+          },
+          {
+            id: 'C3',
+            order: 3,
+            sector: 'Tronco (Máquinas)',
+            name: 'Puxada Alta com Triângulo',
+            area: 'Dorsal / Costas',
+            setsReps: '2–3 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '35–55 kg',
+            justification: 'Pegada neutra fechada é confortável para punhos e ombros, favorecendo a dorsal sem sobrecarga articular.',
+            alt1: 'Máquina de Puxada Articulada fechada',
+            alt1Weight: '35–55 kg',
+            alt2: 'Remada Baixa na Polia ou Máquina',
+            alt2Weight: '35–55 kg'
+          },
+          {
+            id: 'C4',
+            order: 4,
+            sector: 'Tronco (Máquinas)',
+            name: 'Crucifixo na Máquina (Peck Deck)',
+            area: 'Peitoral',
+            setsReps: '2 x 10–12',
+            restSec: 90,
+            restLabel: '90s',
+            initialWeight: '25–40 kg',
+            justification: 'Alongamento na abertura pode tensionar a cápsula anterior do ombro; ajuste amplitude e comece moderado.',
+            alt1: 'Crucifixo Reto/Inclinado com Halteres',
+            alt1Weight: '8–12 kg/mão',
+            alt2: 'Crossover na polia',
+            alt2Weight: '10–18 kg/lado'
+          },
+          {
+            id: 'C5',
+            order: 5,
+            sector: 'Halteres / Banco',
+            name: 'Desenvolvimento de Ombros com Halteres',
+            area: 'Ombros (anterior e lateral)',
+            setsReps: '2 x 8–10',
+            restSec: 120,
+            restLabel: '2m',
+            initialWeight: '10–16 kg por mão',
+            justification: 'Empurrar acima da cabeça com fadiga acumulada pede prudência para não arquear a lombar.',
+            alt1: 'Desenvolvimento na Máquina Articulada',
+            alt1Weight: '20–35 kg',
+            alt2: 'Desenvolvimento no Smith',
+            alt2Weight: '15–30 kg'
+          },
+          {
+            id: 'C6',
+            order: 6,
+            sector: 'Halteres / Banco',
+            name: 'Elevação Lateral com Halteres',
+            area: 'Ombro lateral',
+            setsReps: '2 x 12–15',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '5–7 kg por mão',
+            justification: 'Reforça o deltoide lateral no 2º estímulo semanal específico sem exigir recuperação longa.',
+            alt1: 'Elevação Lateral na Máquina',
+            alt1Weight: '15–25 kg',
+            alt2: 'Elevação Lateral na Polia Baixa',
+            alt2Weight: '5–10 kg'
+          },
+          {
+            id: 'C7',
+            order: 7,
+            sector: 'Halteres / Banco',
+            name: 'Rosca Martelo com Halteres',
+            area: 'Bíceps e antebraço',
+            setsReps: '2 x 10–12',
+            restSec: 60,
+            restLabel: '60s',
+            initialWeight: '8–12 kg por mão',
+            justification: 'Pegada neutra amigável ao punho e antebraço, fechando a semana com estímulo eficiente dentro dos 60 min.',
+            alt1: 'Rosca Martelo na Corda na polia baixa',
+            alt1Weight: '15–25 kg',
+            alt2: 'Rosca Alternada com Halteres',
+            alt2Weight: '8–12 kg/mão'
+          }
+        ]
+      }
+    };
+
+    const CHECKLIST_ITEMS = [
+      { id: 'prot', label: 'Meta de Proteína: ~145–160 g no dia (3–4 refeições de 35–45 g)' },
+      { id: 'water', label: 'Hidratação: 3,0 a 3,5 litros de água (essencial com Ozivy 1 mg)' },
+      { id: 'cadence', label: 'Execução limpa: descida controlada (2–3s) sem roubar postura' },
+      { id: 'sleep', label: 'Sono e recuperação: pelo menos 7h de descanso noturno' }
+    ];
+
+    // ==================== STATE & STORAGE ====================
+    const STORAGE_KEY = 'fb_tracker_gavioes_v1';
+
+    function getTodayISO() {
+      const d = new Date();
+      const offset = d.getTimezoneOffset();
+      const local = new Date(d.getTime() - offset * 60000);
+      return local.toISOString().split('T')[0];
+    }
+
+    let appState = {
+      currentTab: 'treino',
+      currentSession: 'A',
+      theme: 'dark',
+      drafts: {
+        A: {},
+        B: {},
+        C: {},
+        CARDIO: {
+          modality: 'Caminhada Inclinada (10°–12°)',
+          minutes: '30',
+          speedLevel: '5.0 km/h • Inclinação 11°',
+          rpe: 'Moderado (Zona 2 - conversa frases curtas)',
+          done: false
+        }
+      },
+      history: [],
+      weights: [
+        { date: getTodayISO(), weight: 97.0, waist: null, initial: true }
+      ],
+      ozivyLogs: [],
+      dailyChecklist: {}
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            ...appState,
+            ...parsed,
+            drafts: {
+              ...appState.drafts,
+              ...(parsed.drafts || {})
+            }
+          };
+        }
+      } catch (e) {
+        console.error('Erro ao carregar dados do localStorage:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('Erro ao salvar localmente no navegador.', 'error');
+      }
+    }
+
+    // ==================== TOAST & CONFIRM MODAL ====================
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-900/95 border-rose-500 text-rose-100'
+        : type === 'info'
+        ? 'bg-slate-800/95 border-amber-400 text-white'
+        : 'bg-emerald-900/95 border-emerald-500 text-emerald-100';
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold transition-all duration-300 ${colors}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    let confirmCallback = null;
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirm() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-cancel').addEventListener('click', closeConfirm);
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (confirmCallback) confirmCallback();
+      closeConfirm();
+    });
+
+    // ==================== REST TIMER WITH WEB AUDIO BEEP ====================
+    let timerSeconds = 0;
+    let timerInterval = null;
+    let timerPaused = false;
+
+    function playTimerBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [0, 0.22, 0.44].forEach((delay, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = idx === 2 ? 880 : 660;
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + 0.19);
+        });
+      } catch (e) {
+        // Silent fallback if audio blocked
+      }
+    }
+
+    function updateTimerUI() {
+      const mins = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
+      const secs = (timerSeconds % 60).toString().padStart(2, '0');
+      document.getElementById('timer-display').textContent = `${mins}:${secs}`;
+    }
+
+    function startTimer(seconds) {
+      clearInterval(timerInterval);
+      timerSeconds = seconds;
+      timerPaused = false;
+      document.getElementById('btn-pause-timer').textContent = 'Pausar';
+      document.getElementById('timer-status').textContent = 'Contando...';
+      const bar = document.getElementById('timer-bar');
+      bar.classList.remove('timer-alert', 'border-emerald-500');
+      updateTimerUI();
+
+      timerInterval = setInterval(() => {
+        if (!timerPaused) {
+          timerSeconds--;
+          updateTimerUI();
+          if (timerSeconds <= 0) {
+            clearInterval(timerInterval);
+            timerSeconds = 0;
+            updateTimerUI();
+            document.getElementById('timer-status').textContent = 'Descanso concluído!';
+            bar.classList.add('timer-alert', 'border-emerald-500');
+            playTimerBeep();
+            showToast('⏰ Descanso finalizado! Próxima série.', 'info');
+          }
+        }
+      }, 1000);
+    }
+
+    function togglePauseTimer() {
+      if (timerSeconds <= 0) return;
+      timerPaused = !timerPaused;
+      document.getElementById('btn-pause-timer').textContent = timerPaused ? 'Retomar' : 'Pausar';
+      document.getElementById('timer-status').textContent = timerPaused ? 'Pausado' : 'Contando...';
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      timerSeconds = 0;
+      timerPaused = false;
+      updateTimerUI();
+      document.getElementById('btn-pause-timer').textContent = 'Pausar';
+      document.getElementById('timer-status').textContent = 'Pronto';
+      document.getElementById('timer-bar').classList.remove('timer-alert', 'border-emerald-500');
+    }
+
+    // ==================== NAVIGATION & THEME ====================
+    function switchTab(tab) {
+      appState.currentTab = tab;
+      saveState();
+
+      ['treino', 'historico', 'evolucao', 'guia'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          view.classList.remove('hidden');
+          btn.className = 'tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-amber-500 text-slate-950 shadow';
+        } else {
+          view.classList.add('hidden');
+          btn.className = 'tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold text-center transition bg-slate-800/80 text-slate-300 hover:bg-slate-800';
+        }
+      });
+
+      if (tab === 'historico') renderHistory();
+      if (tab === 'evolucao') renderEvolution();
+      if (tab === 'guia') renderChecklist();
+    }
+
+    function applyTheme() {
+      const body = document.body;
+      if (appState.theme === 'light') {
+        body.classList.remove('bg-slate-950', 'text-slate-100');
+        body.classList.add('bg-slate-100', 'text-slate-900');
+      } else {
+        body.classList.remove('bg-slate-100', 'text-slate-900');
+        body.classList.add('bg-slate-950', 'text-slate-100');
+      }
+    }
+
+    document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+      appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+      showToast(`Tema ${appState.theme === 'dark' ? 'escuro' : 'claro'} ativado`, 'info');
+    });
+
+    // ==================== TAB 1: RENDER WORKOUT / CARDIO ====================
+    function selectSession(sessionKey) {
+      appState.currentSession = sessionKey;
+      saveState();
+
+      ['A', 'B', 'C', 'CARDIO'].forEach(key => {
+        const btn = document.getElementById(`btn-session-${key}`);
+        if (key === sessionKey) {
+          btn.className = 'session-btn p-3 rounded-xl border text-left transition bg-amber-500/15 border-amber-500 text-white shadow-sm';
+        } else {
+          btn.className = 'session-btn p-3 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800/70 text-left transition text-slate-300';
+        }
+      });
+
+      document.getElementById('session-duration').value = sessionKey === 'CARDIO' ? 30 : 55;
+      renderWorkoutSession();
+    }
+
+    function getLastUsedWeight(exerciseId) {
+      for (let i = appState.history.length - 1; i >= 0; i--) {
+        const entry = appState.history[i];
+        if (entry.items) {
+          const found = entry.items.find(it => it.id === exerciseId && it.weight);
+          if (found) return `${found.weight} kg (${found.optionUsed || 'Principal'})`;
+        }
+      }
+      return null;
+    }
+
+    function updateDraftField(sessionKey, exId, field, value) {
+      if (!appState.drafts[sessionKey]) appState.drafts[sessionKey] = {};
+      if (!appState.drafts[sessionKey][exId]) {
+        appState.drafts[sessionKey][exId] = {
+          optionUsed: 'Principal',
+          weight: '',
+          s1: '',
+          s2: '',
+          s3: '',
+          done: false
+        };
+      }
+      appState.drafts[sessionKey][exId][field] = value;
+      saveState();
+      updateProgressBadge();
+    }
+
+    function toggleDetails(exId) {
+      const panel = document.getElementById(`details-${exId}`);
+      const arrow = document.getElementById(`arrow-${exId}`);
+      if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        arrow.textContent = '▲';
+      } else {
+        panel.classList.add('hidden');
+        arrow.textContent = '▼';
+      }
+    }
+
+    function updateProgressBadge() {
+      const key = appState.currentSession;
+      const badge = document.getElementById('session-progress-badge');
+      if (key === 'CARDIO') {
+        const done = appState.drafts.CARDIO?.done ? 1 : 0;
+        badge.textContent = `${done}/1 concluído`;
+        return;
+      }
+      const list = WORKOUTS[key].exercises;
+      const doneCount = list.filter(ex => appState.drafts[key]?.[ex.id]?.done).length;
+      badge.textContent = `${doneCount}/${list.length} concluídos`;
+    }
+
+    function renderWorkoutSession() {
+      const container = document.getElementById('workout-container');
+      const key = appState.currentSession;
+
+      if (key === 'CARDIO') {
+        const c = appState.drafts.CARDIO || {};
+        container.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[11px] font-bold uppercase">Terça e Quinta • Zona 2</span>
+                <h2 class="text-lg font-extrabold text-white mt-1">Cardio Moderado — 30 Minutos</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Caminhada inclinada (10° a 12°, 4,5–5,5 km/h) ou simulador de escada em ritmo que permita falar frases curtas.</p>
+              </div>
+              <label class="flex items-center gap-2 cursor-pointer bg-slate-950 px-3 py-2 rounded-xl border border-slate-700">
+                <input type="checkbox" ${c.done ? 'checked' : ''} onchange="appState.drafts.CARDIO.done = this.checked; saveState(); updateProgressBadge();" class="w-5 h-5 accent-amber-500 rounded" />
+                <span class="text-xs font-bold text-slate-200">Concluído</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Modalidade escolhida</label>
+                <select onchange="appState.drafts.CARDIO.modality = this.value; saveState();" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
+                  <option ${c.modality === 'Caminhada Inclinada (10°–12°)' ? 'selected' : ''}>Caminhada Inclinada (10°–12°)</option>
+                  <option ${c.modality === 'Simulador de Escada' ? 'selected' : ''}>Simulador de Escada</option>
+                  <option ${c.modality === 'Bicicleta Ergométrica (ritmo moderado)' ? 'selected' : ''}>Bicicleta Ergométrica (ritmo moderado)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Tempo realizado (min)</label>
+                <input type="number" value="${c.minutes || '30'}" oninput="appState.drafts.CARDIO.minutes = this.value; saveState();" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Inclinação / Velocidade / Nível</label>
+                <input type="text" value="${c.speedLevel || ''}" placeholder="Ex.: 5.0 km/h • Inclinação 11°" oninput="appState.drafts.CARDIO.speedLevel = this.value; saveState();" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Percepção de Esforço</label>
+                <select onchange="appState.drafts.CARDIO.rpe = this.value; saveState();" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
+                  <option ${c.rpe === 'Leve (recuperação ativa)' ? 'selected' : ''}>Leve (recuperação ativa)</option>
+                  <option ${!c.rpe || c.rpe === 'Moderado (Zona 2 - conversa frases curtas)' ? 'selected' : ''}>Moderado (Zona 2 - conversa frases curtas)</option>
+                  <option ${c.rpe === 'Intenso (suor alto / fôlego curto)' ? 'selected' : ''}>Intenso (suor alto / fôlego curto)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        `;
+        updateProgressBadge();
+        return;
+      }
+
+      const workout = WORKOUTS[key];
+      let html = `
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <div>
+            <h2 class="text-base font-extrabold text-white">${workout.title}</h2>
+            <p class="text-xs text-slate-400">${workout.subtitle}</p>
+          </div>
+          <span class="text-[11px] font-semibold text-amber-400">Aquecimento: 5 min antes do 1º</span>
+        </div>
+      `;
+
+      workout.exercises.forEach(ex => {
+        const draft = appState.drafts[key]?.[ex.id] || {
+          optionUsed: 'Principal',
+          weight: '',
+          s1: '',
+          s2: '',
+          s3: '',
+          done: false
+        };
+        const lastUsed = getLastUsedWeight(ex.id);
+        const sectorBadgeColor = ex.sector.includes('Pernas')
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : ex.sector.includes('Tronco')
+          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+          : 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+
+        html += `
+          <article class="bg-slate-900 border ${draft.done ? 'border-emerald-600/70 bg-slate-900/80' : 'border-slate-800'} rounded-2xl p-4 shadow-sm transition-all">
+            <!-- Header Row -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-800 text-amber-400 font-extrabold text-xs">${ex.order}</span>
+                  <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${sectorBadgeColor}">${ex.sector}</span>
+                  <span class="text-[11px] text-slate-400 font-medium">• ${ex.area}</span>
+                </div>
+                <h3 class="text-base sm:text-lg font-extrabold text-white leading-snug">${ex.name}</h3>
+              </div>
+
+              <!-- Done Checkbox -->
+              <label class="flex items-center gap-1.5 cursor-pointer select-none bg-slate-950 px-3 py-2 rounded-xl border ${draft.done ? 'border-emerald-500 text-emerald-400' : 'border-slate-700 text-slate-300'}">
+                <input type="checkbox" ${draft.done ? 'checked' : ''} onchange="updateDraftField('${key}', '${ex.id}', 'done', this.checked); renderWorkoutSession();" class="w-5 h-5 accent-emerald-500 rounded cursor-pointer" />
+                <span class="text-xs font-bold">Feito</span>
+              </label>
+            </div>
+
+            <!-- Prescription Pills -->
+            <div class="flex flex-wrap items-center gap-2 mt-2.5 text-xs">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-bold text-slate-200">📊 ${ex.setsReps}</span>
+              <button onclick="startTimer(${ex.restSec})" title="Iniciar cronômetro de ${ex.restLabel}" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 font-bold text-amber-300 transition">
+                ⏱️ Descanso ${ex.restLabel}
+              </button>
+              <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+                ⚖️ Sugestão: <strong class="text-white">${ex.initialWeight}</strong>
+              </span>
+              ${lastUsed ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 font-semibold">Último: ${lastUsed}</span>` : ''}
+            </div>
+
+            <!-- Expandable Justification & Anti-Queue Substitutes -->
+            <div class="mt-3">
+              <button onclick="toggleDetails('${ex.id}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 text-xs font-semibold text-slate-300 transition">
+                <span>💡 Ver Justificativa & Substitutos Anti-Fila</span>
+                <span id="arrow-${ex.id}" class="text-amber-400">▼</span>
+              </button>
+              <div id="details-${ex.id}" class="hidden mt-2 p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 text-xs">
+                <div>
+                  <span class="font-bold text-amber-400 block mb-0.5">Por que esse peso inicial?</span>
+                  <p class="text-slate-300 leading-relaxed">${ex.justification}</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
+                  <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                    <span class="font-bold text-emerald-400 block">Alternativa 1 (Melhor Equivalente)</span>
+                    <span class="text-white font-semibold block mt-0.5">${ex.alt1}</span>
+                    <span class="text-slate-400 block mt-0.5">Peso inicial: <strong class="text-slate-200">${ex.alt1Weight}</strong></span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                    <span class="font-bold text-sky-400 block">Alternativa 2 (Rápida / Anti-Fila)</span>
+                    <span class="text-white font-semibold block mt-0.5">${ex.alt2}</span>
+                    <span class="text-slate-400 block mt-0.5">Peso inicial: <strong class="text-slate-200">${ex.alt2Weight}</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Option Selector + Practical Logging Inputs -->
+            <div class="mt-3 pt-3 border-t border-slate-800/80 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-slate-400">Aparelho usado hoje:</span>
+                <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                  ${['Principal', 'Alt. 1', 'Alt. 2'].map(opt => `
+                    <button type="button" onclick="updateDraftField('${key}', '${ex.id}', 'optionUsed', '${opt}'); renderWorkoutSession();"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${draft.optionUsed === opt ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'}">
+                      ${opt}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-4 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Carga (kg)</label>
+                  <input type="text" value="${draft.weight}" placeholder="kg" oninput="updateDraftField('${key}', '${ex.id}', 'weight', this.value)"
+                    class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Série 1</label>
+                  <input type="number" value="${draft.s1}" placeholder="reps" oninput="updateDraftField('${key}', '${ex.id}', 's1', this.value)"
+                    class="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Série 2</label>
+                  <input type="number" value="${draft.s2}" placeholder="reps" oninput="updateDraftField('${key}', '${ex.id}', 's2', this.value)"
+                    class="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Série 3</label>
+                  <input type="number" value="${draft.s3}" placeholder="opc." oninput="updateDraftField('${key}', '${ex.id}', 's3', this.value)"
+                    class="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      });
+
+      container.innerHTML = html;
+      updateProgressBadge();
+    }
+
+    function saveCurrentSession() {
+      const key = appState.currentSession;
+      const date = document.getElementById('session-date').value || getTodayISO();
+      const duration = document.getElementById('session-duration').value || '55';
+      const notes = document.getElementById('session-notes').value.trim();
+
+      if (key === 'CARDIO') {
+        const c = appState.drafts.CARDIO || {};
+        appState.history.push({
+          id: Date.now(),
+          type: 'CARDIO',
+          title: 'Cardio 30 min',
+          date,
+          duration,
+          notes,
+          cardio: {
+            modality: c.modality || 'Caminhada Inclinada (10°–12°)',
+            minutes: c.minutes || '30',
+            speedLevel: c.speedLevel || '-',
+            rpe: c.rpe || 'Moderado (Zona 2)'
+          }
+        });
+        saveState();
+        showToast('Sessão de Cardio salva no histórico!');
+        return;
+      }
+
+      const workout = WORKOUTS[key];
+      const items = workout.exercises.map(ex => {
+        const d = appState.drafts[key]?.[ex.id] || {};
+        const usedName = d.optionUsed === 'Alt. 1'
+          ? ex.alt1
+          : d.optionUsed === 'Alt. 2'
+          ? ex.alt2
+          : ex.name;
+        return {
+          id: ex.id,
+          name: usedName,
+          baseName: ex.name,
+          optionUsed: d.optionUsed || 'Principal',
+          weight: d.weight || '',
+          s1: d.s1 || '',
+          s2: d.s2 || '',
+          s3: d.s3 || '',
+          done: !!d.done
+        };
+      });
+
+      const loggedCount = items.filter(i => i.done || i.weight || i.s1).length;
+      if (loggedCount === 0) {
+        showToast('Preencha ao menos um exercício ou marque como feito antes de salvar.', 'error');
+        return;
+      }
+
+      appState.history.push({
+        id: Date.now(),
+        type: key,
+        title: workout.title,
+        date,
+        duration,
+        notes,
+        items
+      });
+
+      saveState();
+      showToast(`${workout.title} salvo no histórico!`);
+    }
+
+    function clearDraftInputs() {
+      openConfirm(
+        'Limpar campos da sessão atual?',
+        'Isso limpa apenas os campos preenchidos hoje nesta aba (seu histórico salvo permanece intacto).',
+        () => {
+          const key = appState.currentSession;
+          if (key === 'CARDIO') {
+            appState.drafts.CARDIO = {
+              modality: 'Caminhada Inclinada (10°–12°)',
+              minutes: '30',
+              speedLevel: '',
+              rpe: 'Moderado (Zona 2 - conversa frases curtas)',
+              done: false
+            };
+          } else {
+            appState.drafts[key] = {};
+          }
+          document.getElementById('session-notes').value = '';
+          saveState();
+          renderWorkoutSession();
+          showToast('Campos limpos.', 'info');
+        }
+      );
+    }
+
+    // ==================== TAB 2: HISTORY ====================
+    function renderHistory() {
+      const listEl = document.getElementById('history-list');
+      const total = appState.history.length;
+      const strengthCount = appState.history.filter(h => h.type !== 'CARDIO').length;
+      const cardioCount = appState.history.filter(h => h.type === 'CARDIO').length;
+
+      document.getElementById('stat-total-sessions').textContent = total;
+      document.getElementById('stat-strength-sessions').textContent = strengthCount;
+      document.getElementById('stat-cardio-sessions').textContent = cardioCount;
+
+      if (total === 0) {
+        listEl.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
+            <div class="text-3xl">📒</div>
+            <h3 class="text-sm font-bold text-white">Nenhuma sessão registrada ainda</h3>
+            <p class="text-xs text-slate-400">Finalize seu treino na aba "Treino" e clique em "Salvar Sessão no Histórico".</p>
+          </div>
+        `;
+        return;
+      }
+
+      const sorted = [...appState.history].sort((a, b) => b.id - a.id);
+      listEl.innerHTML = sorted.map(session => {
+        if (session.type === 'CARDIO') {
+          return `
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[11px] font-bold">Cardio</span>
+                  <h3 class="text-sm font-extrabold text-white mt-1">${session.cardio.modality}</h3>
+                  <p class="text-xs text-slate-400">${session.date} • ${session.cardio.minutes} min • ${session.cardio.speedLevel}</p>
+                </div>
+                <button onclick="deleteHistoryItem(${session.id})" class="text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1">Excluir</button>
+              </div>
+              <p class="text-xs text-slate-300">Intensidade: ${session.cardio.rpe}</p>
+              ${session.notes ? `<p class="text-xs text-amber-300/90 bg-slate-950 p-2 rounded-lg border border-slate-800">📝 ${session.notes}</p>` : ''}
+            </div>
+          `;
+        }
+
+        const rows = (session.items || [])
+          .filter(it => it.done || it.weight || it.s1 || it.s2 || it.s3)
+          .map(it => {
+            const repsText = [it.s1, it.s2, it.s3].filter(Boolean).join(' / ') || '-';
+            return `
+              <div class="flex items-center justify-between py-1.5 border-b border-slate-800/70 last:border-none text-xs gap-2">
+                <div class="min-w-0">
+                  <span class="font-semibold text-slate-200 block truncate">${it.name}</span>
+                  <span class="text-[10px] text-slate-400">${it.optionUsed}</span>
+                </div>
+                <div class="text-right shrink-0 font-mono">
+                  <span class="font-bold text-amber-400">${it.weight ? it.weight + ' kg' : '-'}</span>
+                  <span class="text-slate-400 ml-2">[${repsText}]</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+        return `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-bold">Full Body ${session.type}</span>
+                <h3 class="text-sm font-extrabold text-white mt-1">${session.title}</h3>
+                <p class="text-xs text-slate-400">${session.date} • Duração: ${session.duration} min</p>
+              </div>
+              <button onclick="deleteHistoryItem(${session.id})" class="text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1">Excluir</button>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              ${rows || '<p class="text-xs text-slate-400">Sem detalhes registrados.</p>'}
+            </div>
+            ${session.notes ? `<p class="text-xs text-amber-300/90 bg-slate-950 p-2 rounded-lg border border-slate-800">📝 ${session.notes}</p>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteHistoryItem(id) {
+      openConfirm('Excluir registro?', 'Deseja remover esta sessão do histórico?', () => {
+        appState.history = appState.history.filter(h => h.id !== id);
+        saveState();
+        renderHistory();
+        showToast('Registro excluído.', 'info');
+      });
+    }
+
+    function confirmClearHistory() {
+      openConfirm('Apagar todo o histórico?', 'Essa ação removerá todas as sessões salvas neste navegador.', () => {
+        appState.history = [];
+        saveState();
+        renderHistory();
+        showToast('Histórico apagado.', 'info');
+      });
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportHistoryCSV() {
+      if (appState.history.length === 0) {
+        showToast('Não há sessões salvas para exportar.', 'error');
+        return;
+      }
+      const lines = ['Data;Sessao;Duracao_min;Exercicio_ou_Modalidade;Opcao_Usada;Carga_kg;Serie_1;Serie_2;Serie_3;Observacoes'];
+      appState.history.forEach(s => {
+        const cleanNotes = (s.notes || '').replace(/;/g, ',');
+        if (s.type === 'CARDIO') {
+          lines.push(`${s.date};Cardio;${s.duration};${s.cardio.modality};-;${s.cardio.speedLevel};${s.cardio.minutes}min;-;-;${cleanNotes}`);
+        } else {
+          (s.items || []).forEach(it => {
+            lines.push(`${s.date};${s.title};${s.duration};${it.name};${it.optionUsed};${it.weight};${it.s1};${it.s2};${it.s3};${cleanNotes}`);
+          });
+        }
+      });
+      downloadFile('\uFEFF' + lines.join('\n'), `historico-fullbody-gavioes-${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Arquivo CSV exportado!');
+    }
+
+    function exportHistoryJSON() {
+      downloadFile(JSON.stringify(appState, null, 2), `backup-fullbody-tracker-${getTodayISO()}.json`, 'application/json');
+      showToast('Backup JSON exportado!');
+    }
+
+    // ==================== IMPORT JSON WITH VALIDATION & MERGE/REPLACE ====================
+    let pendingImportData = null;
+
+    function triggerImportJSON() {
+      const input = document.getElementById('import-json-input');
+      input.value = '';
+      input.click();
+    }
+
+    function validateBackupPayload(rawObj) {
+      if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) {
+        return { valid: false, error: 'O arquivo não contém um objeto JSON válido.' };
+      }
+
+      const hasHistory = Array.isArray(rawObj.history);
+      const hasWeights = Array.isArray(rawObj.weights);
+      const hasOzivy = Array.isArray(rawObj.ozivyLogs);
+      const hasDrafts = rawObj.drafts && typeof rawObj.drafts === 'object' && !Array.isArray(rawObj.drafts);
+
+      if (!hasHistory && !hasWeights && !hasOzivy && !hasDrafts) {
+        return {
+          valid: false,
+          error: 'Estrutura incompatível: o JSON não possui campos esperados do Full Body Tracker (history, weights, ozivyLogs ou drafts).'
+        };
+      }
+
+      if (hasHistory) {
+        const badSession = rawObj.history.some(
+          s => !s || typeof s !== 'object' || typeof s.title !== 'string' || typeof s.type !== 'string'
+        );
+        if (badSession) {
+          return { valid: false, error: 'Um ou mais itens de "history" estão malformados.' };
+        }
+      }
+
+      if (hasWeights) {
+        const badWeight = rawObj.weights.some(
+          w => !w || typeof w !== 'object' || typeof w.weight !== 'number' || Number.isNaN(w.weight) || w.weight <= 0
+        );
+        if (badWeight) {
+          return { valid: false, error: 'Um ou mais registros de "weights" possuem peso numérico inválido.' };
+        }
+      }
+
+      if (hasOzivy) {
+        const badDose = rawObj.ozivyLogs.some(d => typeof d !== 'string' || !d.trim());
+        if (badDose) {
+          return { valid: false, error: 'Lista de aplicações "ozivyLogs" contém datas inválidas.' };
+        }
+      }
+
+      return {
+        valid: true,
+        normalized: {
+          history: hasHistory ? rawObj.history : [],
+          weights: hasWeights && rawObj.weights.length > 0
+            ? rawObj.weights
+            : [{ date: getTodayISO(), weight: 97.0, waist: null, initial: true }],
+          ozivyLogs: hasOzivy ? rawObj.ozivyLogs : [],
+          drafts: hasDrafts ? rawObj.drafts : null,
+          dailyChecklist: rawObj.dailyChecklist && typeof rawObj.dailyChecklist === 'object' ? rawObj.dailyChecklist : null
+        }
+      };
+    }
+
+    function handleImportJSONFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const check = validateBackupPayload(parsed);
+          if (!check.valid) {
+            showToast(`Erro na importação: ${check.error}`, 'error');
+            return;
+          }
+
+          pendingImportData = check.normalized;
+          const sCount = pendingImportData.history.length;
+          const wCount = pendingImportData.weights.length;
+          const oCount = pendingImportData.ozivyLogs.length;
+
+          document.getElementById('import-modal-summary').textContent =
+            `Arquivo "${file.name}" válido: ${sCount} sessão(ões), ${wCount} registro(s) de peso e ${oCount} dose(s) de Ozivy.`;
+
+          const modal = document.getElementById('import-mode-modal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        } catch (err) {
+          showToast('Falha ao ler JSON: verifique se o arquivo não está corrompido.', 'error');
+        }
+      };
+      reader.onerror = () => {
+        showToast('Não foi possível abrir o arquivo selecionado.', 'error');
+      };
+      reader.readAsText(file);
+    }
+
+    function closeImportModal() {
+      const modal = document.getElementById('import-mode-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingImportData = null;
+    }
+
+    function applyImportedData(mode) {
+      if (!pendingImportData) return;
+      const incoming = pendingImportData;
+
+      try {
+        if (mode === 'merge') {
+          const existingIds = new Set(appState.history.map(h => h.id));
+          const newSessions = incoming.history
+            .filter(h => !existingIds.has(h.id))
+            .map((h, idx) => ({
+              ...h,
+              id: h.id || (Date.now() + idx)
+            }));
+          appState.history = [...appState.history, ...newSessions];
+
+          const weightKeySet = new Set(appState.weights.map(w => `${w.date}_${w.weight}`));
+          incoming.weights.forEach(w => {
+            const k = `${w.date || getTodayISO()}_${w.weight}`;
+            if (!weightKeySet.has(k)) {
+              appState.weights.push({
+                date: w.date || getTodayISO(),
+                weight: Number(w.weight.toFixed(1)),
+                waist: typeof w.waist === 'number' ? Number(w.waist.toFixed(1)) : null,
+                initial: !!w.initial
+              });
+              weightKeySet.add(k);
+            }
+          });
+          appState.weights.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+          const doseSet = new Set([...appState.ozivyLogs, ...incoming.ozivyLogs]);
+          appState.ozivyLogs = Array.from(doseSet).sort();
+
+          if (incoming.drafts) {
+            appState.drafts = {
+              ...appState.drafts,
+              ...incoming.drafts
+            };
+          }
+        } else {
+          appState.history = incoming.history.map((h, idx) => ({
+            ...h,
+            id: h.id || (Date.now() + idx)
+          }));
+          appState.weights = incoming.weights
+            .map(w => ({
+              date: w.date || getTodayISO(),
+              weight: Number(w.weight.toFixed(1)),
+              waist: typeof w.waist === 'number' ? Number(w.waist.toFixed(1)) : null,
+              initial: !!w.initial
+            }))
+            .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+          appState.ozivyLogs = Array.from(new Set(incoming.ozivyLogs)).sort();
+          if (incoming.drafts) {
+            appState.drafts = {
+              ...appState.drafts,
+              ...incoming.drafts
+            };
+          }
+          if (incoming.dailyChecklist) {
+            appState.dailyChecklist = incoming.dailyChecklist;
+          }
+        }
+
+        saveState();
+        closeImportModal();
+        renderHistory();
+        renderEvolution();
+        renderChecklist();
+        renderWorkoutSession();
+        showToast(
+          mode === 'merge'
+            ? 'Backup mesclado com sucesso ao seu histórico!'
+            : 'Backup restaurado substituindo os dados anteriores!',
+          'success'
+        );
+      } catch (err) {
+        showToast('Erro ao aplicar os dados do backup JSON.', 'error');
+      }
+    }
+
+    document.getElementById('btn-import-cancel').addEventListener('click', closeImportModal);
+    document.getElementById('btn-import-merge').addEventListener('click', () => {
+      applyImportedData('merge');
+    });
+    document.getElementById('btn-import-replace').addEventListener('click', () => {
+      const snapshot = pendingImportData;
+      closeImportModal();
+      openConfirm(
+        'Substituir todos os dados atuais?',
+        'Os dados atuais no navegador serão substituídos pelos do arquivo JSON. Deseja prosseguir?',
+        () => {
+          pendingImportData = snapshot;
+          applyImportedData('replace');
+        }
+      );
+    });
+
+    // ==================== PWA MANIFEST SETUP ====================
+    function setupInlinePWAManifest() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#0f172a"/><rect x="14" y="14" width="164" height="164" rx="32" fill="none" stroke="#f59e0b" stroke-width="6"/><text x="96" y="114" font-family="Inter, Arial, sans-serif" font-size="68" font-weight="800" fill="#f59e0b" text-anchor="middle">FB</text></svg>`;
+        const iconUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgIcon)}`;
+        const manifestObj = {
+          name: 'Full Body Tracker — Gaviões',
+          short_name: 'Full Body Gaviões',
+          description: 'Acompanhamento de treino Full Body A/B/C, cardio, peso e Ozivy 1 mg.',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          background_color: '#020617',
+          theme_color: '#0f172a',
+          icons: [
+            {
+              src: iconUrl,
+              sizes: '192x192 512x512',
+              type: 'image/svg+xml',
+              purpose: 'any maskable'
+            }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(blob);
+        const linkEl = document.getElementById('pwa-manifest-link');
+        if (linkEl) linkEl.href = manifestUrl;
+      } catch (e) {
+        // Ignore if Blob manifest is blocked in restricted context
+      }
+    }
+
+    // ==================== TAB 3: EVOLUTION & WEIGHT ====================
+    function addWeightEntry() {
+      const date = document.getElementById('weight-date').value || getTodayISO();
+      const val = parseFloat(document.getElementById('weight-input').value);
+      const waistVal = parseFloat(document.getElementById('waist-input').value);
+
+      if (isNaN(val) || val < 50 || val > 200) {
+        showToast('Informe um peso válido em kg (ex.: 96.4).', 'error');
+        return;
+      }
+
+      appState.weights.push({
+        date,
+        weight: Number(val.toFixed(1)),
+        waist: isNaN(waistVal) ? null : Number(waistVal.toFixed(1))
+      });
+      appState.weights.sort((a, b) => a.date.localeCompare(b.date));
+
+      document.getElementById('weight-input').value = '';
+      document.getElementById('waist-input').value = '';
+      saveState();
+      renderEvolution();
+      showToast(`Peso ${val.toFixed(1)} kg registrado!`);
+    }
+
+    function deleteWeightEntry(index) {
+      if (appState.weights.length <= 1) {
+        showToast('Mantenha pelo menos o registro inicial de referência.', 'error');
+        return;
+      }
+      appState.weights.splice(index, 1);
+      saveState();
+      renderEvolution();
+      showToast('Registro de peso removido.', 'info');
+    }
+
+    function logOzivyDose() {
+      const today = getTodayISO();
+      if (appState.ozivyLogs.includes(today)) {
+        showToast('A dose de Ozivy 1 mg de hoje já está marcada.', 'info');
+        return;
+      }
+      appState.ozivyLogs.push(today);
+      appState.ozivyLogs.sort();
+      saveState();
+      renderEvolution();
+      showToast('💉 Aplicação semanal de Ozivy 1 mg registrada!');
+    }
+
+    function removeOzivyDose(dateStr) {
+      appState.ozivyLogs = appState.ozivyLogs.filter(d => d !== dateStr);
+      saveState();
+      renderEvolution();
+    }
+
+    function renderEvolution() {
+      const weights = appState.weights;
+      const startWeight = 97.0;
+      const goalWeight = 88.0;
+      const latest = weights[weights.length - 1]?.weight ?? startWeight;
+      const lost = Math.max(0, startWeight - latest);
+      const pct = Math.min(100, Math.max(0, (lost / (startWeight - goalWeight)) * 100));
+
+      document.getElementById('weight-badge').textContent = `Atual: ${latest.toFixed(1)} kg`;
+      document.getElementById('weight-progress-label').textContent = `${pct.toFixed(0)}% da meta (${lost.toFixed(1)} kg perdidos)`;
+      document.getElementById('weight-progress-bar').style.width = `${pct}%`;
+
+      // Render Ozivy logs
+      const ozivyList = document.getElementById('ozivy-list');
+      const ozivyBadge = document.getElementById('ozivy-last-badge');
+      if (appState.ozivyLogs.length === 0) {
+        ozivyBadge.textContent = 'Nenhum registro ainda';
+        ozivyList.innerHTML = '<span class="text-xs text-slate-500">Clique no botão acima no dia da aplicação semanal.</span>';
+      } else {
+        const lastDose = appState.ozivyLogs[appState.ozivyLogs.length - 1];
+        ozivyBadge.textContent = `Última: ${lastDose}`;
+        ozivyList.innerHTML = [...appState.ozivyLogs].reverse().map(d => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950 border border-indigo-700/70 text-indigo-200 text-xs font-semibold">
+            💉 ${d}
+            <button onclick="removeOzivyDose('${d}')" class="text-indigo-400 hover:text-white ml-1">×</button>
+          </span>
+        `).join('');
+      }
+
+      // Render SVG Chart
+      renderWeightChart(weights);
+
+      // Render Weight History List
+      const listEl = document.getElementById('weight-history-list');
+      listEl.innerHTML = [...weights].map((item, originalIdx) => ({ ...item, originalIdx })).reverse().map(w => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+          <div>
+            <span class="font-bold text-white">${w.weight.toFixed(1)} kg</span>
+            ${w.waist ? `<span class="text-slate-400 ml-2">• Cintura: ${w.waist} cm</span>` : ''}
+            <span class="text-slate-500 block">${w.date} ${w.initial ? '(Ponto de partida)' : ''}</span>
+          </div>
+          ${!w.initial ? `<button onclick="deleteWeightEntry(${w.originalIdx})" class="text-rose-400 hover:text-rose-300 font-semibold">Remover</button>` : '<span class="text-amber-400 font-semibold">Base</span>'}
+        </div>
+      `).join('');
+    }
+
+    function renderWeightChart(weights) {
+      const container = document.getElementById('weight-chart-container');
+      const width = 620;
+      const height = 190;
+      const padLeft = 42;
+      const padRight = 24;
+      const padTop = 20;
+      const padBottom = 32;
+
+      const vals = weights.map(w => w.weight);
+      const minVal = Math.min(87.0, ...vals) - 0.5;
+      const maxVal = Math.max(98.0, ...vals) + 0.5;
+
+      const getY = (val) => {
+        const ratio = (val - minVal) / (maxVal - minVal);
+        return height - padBottom - ratio * (height - padTop - padBottom);
+      };
+
+      const getX = (idx) => {
+        if (weights.length === 1) return padLeft + (width - padLeft - padRight) / 2;
+        return padLeft + (idx / (weights.length - 1)) * (width - padLeft - padRight);
+      };
+
+      const goalY = getY(88.0);
+      const startY = getY(97.0);
+
+      let pointsStr = '';
+      let circlesStr = '';
+      weights.forEach((w, idx) => {
+        const x = getX(idx);
+        const y = getY(w.weight);
+        pointsStr += `${x},${y} `;
+        circlesStr += `
+          <circle cx="${x}" cy="${y}" r="4.5" fill="#f59e0b" stroke="#0f172a" stroke-width="2" />
+          <text x="${x}" y="${y - 9}" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="bold">${w.weight.toFixed(1)}</text>
+          <text x="${x}" y="${height - 10}" text-anchor="middle" fill="#94a3b8" font-size="9">${w.date.slice(5)}</text>
+        `;
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full min-w-[340px] h-auto">
+          <!-- Reference lines -->
+          <line x1="${padLeft}" y1="${startY}" x2="${width - padRight}" y2="${startY}" stroke="#334155" stroke-dasharray="4 4" stroke-width="1" />
+          <text x="4" y="${startY + 3}" fill="#94a3b8" font-size="9">97kg</text>
+
+          <line x1="${padLeft}" y1="${goalY}" x2="${width - padRight}" y2="${goalY}" stroke="#10b981" stroke-dasharray="4 4" stroke-width="1.5" />
+          <text x="4" y="${goalY + 3}" fill="#34d399" font-size="9" font-weight="bold">88kg</text>
+
+          <!-- Curve -->
+          ${weights.length > 1 ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pointsStr.trim()}" />` : ''}
+          ${circlesStr}
+        </svg>
+      `;
+    }
+
+    // ==================== TAB 4: GUIDE & DAILY CHECKLIST ====================
+    function renderChecklist() {
+      const el = document.getElementById('daily-checklist');
+      el.innerHTML = CHECKLIST_ITEMS.map(item => {
+        const checked = !!appState.dailyChecklist[item.id];
+        return `
+          <label class="flex items-center gap-3 p-3 rounded-xl bg-slate-950 border ${checked ? 'border-emerald-600/60' : 'border-slate-800'} cursor-pointer">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="appState.dailyChecklist['${item.id}'] = this.checked; saveState(); renderChecklist();" class="w-5 h-5 accent-emerald-500 rounded" />
+            <span class="text-xs sm:text-sm ${checked ? 'line-through text-slate-500' : 'text-slate-200 font-medium'}">${item.label}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function resetDailyChecklist() {
+      appState.dailyChecklist = {};
+      saveState();
+      renderChecklist();
+      showToast('Checklist diário reiniciado.', 'info');
+    }
+
+    // ==================== INITIALIZATION ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      setupInlinePWAManifest();
+      loadState();
+      applyTheme();
+      const today = getTodayISO();
+      document.getElementById('session-date').value = today;
+      document.getElementById('weight-date').value = today;
+      selectSession(appState.currentSession || 'A');
+      switchTab(appState.currentTab || 'treino');
+    });
+  </script>
+</body>
+</html>
